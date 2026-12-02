@@ -19,9 +19,12 @@ response, err := client.Complete(context.Background(), trussium.ChatCompletionRe
 }, "request-123")
 ```
 
-The foundation provides context-aware non-streaming chat completions,
-`GET /health/ready`, and `GET /v1/capabilities`. A caller-supplied request ID
-is forwarded as `X-Request-ID`; non-success responses return `*APIError`.
+The foundation provides context-aware non-streaming chat completions (including
+multimodal `ChatContentPart` blocks and `ChatToolDefinition` / `ChatToolCall`
+round-tripping), `Translate`, `ExecuteTool` (`POST /v1/tools/executions`),
+`ExecuteWorkflow` (`POST /v1/workflows/executions`), `GET /health/ready`, and
+`GET /v1/capabilities`. A caller-supplied request ID is forwarded as
+`X-Request-ID`; non-success responses return `*APIError`.
 
 ## Runnable self-hosted example
 

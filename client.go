@@ -46,18 +46,46 @@ func NewClient(baseURL string, httpClient *http.Client) (*Client, error) {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient}, nil
 }
 
-// Message is one normalized chat message.
+// ChatContentPart represents a normalized multimodal content block (text or image).
+type ChatContentPart struct {
+	Type      string `json:"type"`
+	Text      string `json:"text,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Data      string `json:"data,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+}
+
+// ChatToolDefinition defines a function tool exposed to a chat model.
+type ChatToolDefinition struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Parameters  map[string]any `json:"parameters"`
+	Strict      *bool          `json:"strict,omitempty"`
+}
+
+// ChatToolCall represents a tool invocation emitted by an assistant message.
+type ChatToolCall struct {
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	Arguments map[string]any `json:"arguments"`
+}
+
+// Message is one normalized chat message. Content may be a string or []ChatContentPart.
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string         `json:"role"`
+	Content    any            `json:"content,omitempty"`
+	ToolCalls  []ChatToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
 }
 
 // ChatCompletionRequest is a non-streaming chat-completion request.
 type ChatCompletionRequest struct {
-	Model           string    `json:"model"`
-	Messages        []Message `json:"messages"`
-	Temperature     *float64  `json:"temperature,omitempty"`
-	MaxOutputTokens *int      `json:"max_output_tokens,omitempty"`
+	Model           string               `json:"model"`
+	Messages        []Message            `json:"messages"`
+	Tools           []ChatToolDefinition `json:"tools,omitempty"`
+	Temperature     *float64             `json:"temperature,omitempty"`
+	MaxOutputTokens *int                 `json:"max_output_tokens,omitempty"`
 }
 
 // TokenUsage reports normalized token counts.
@@ -145,10 +173,71 @@ func (client *Client) Capabilities(ctx context.Context) (Capabilities, error) {
 	return result, nil
 }
 
+// ToolExecutionRequest invokes a registered runtime tool.
+type ToolExecutionRequest struct {
+	Name      string         `json:"name"`
+	Arguments map[string]any `json:"arguments"`
+}
+
+// ToolExecutionResponse is the normalized result from POST /v1/tools/executions.
+type ToolExecutionResponse struct {
+	ExecutionID string         `json:"execution_id,omitempty"`
+	Tool        string         `json:"tool,omitempty"`
+	Status      string         `json:"status,omitempty"`
+	Result      map[string]any `json:"result,omitempty"`
+	Error       map[string]any `json:"error,omitempty"`
+}
+
+// WorkflowStep declares one tool step in a bounded workflow.
+type WorkflowStep struct {
+	ID        string         `json:"id"`
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments"`
+}
+
+// WorkflowRequest executes a bounded workflow via POST /v1/workflows/executions.
+type WorkflowRequest struct {
+	Name  string         `json:"name,omitempty"`
+	Steps []WorkflowStep `json:"steps"`
+}
+
+// WorkflowStepResult reports the outcome of one workflow step.
+type WorkflowStepResult struct {
+	ID     string         `json:"id"`
+	Status string         `json:"status"`
+	Result map[string]any `json:"result,omitempty"`
+	Error  map[string]any `json:"error,omitempty"`
+}
+
+// WorkflowResult is the normalized response from POST /v1/workflows/executions.
+type WorkflowResult struct {
+	ExecutionID string               `json:"execution_id,omitempty"`
+	Status      string               `json:"status"`
+	Steps       []WorkflowStepResult `json:"steps,omitempty"`
+}
+
 func (client *Client) Translate(ctx context.Context, payload TranslationRequest, requestID string) (TranslationResponse, error) {
 	var result TranslationResponse
 	if err := client.do(ctx, http.MethodPost, "/v1/translations", payload, requestID, &result); err != nil {
 		return TranslationResponse{}, err
+	}
+	return result, nil
+}
+
+// ExecuteTool invokes a registered runtime tool via POST /v1/tools/executions.
+func (client *Client) ExecuteTool(ctx context.Context, payload ToolExecutionRequest, requestID string) (ToolExecutionResponse, error) {
+	var result ToolExecutionResponse
+	if err := client.do(ctx, http.MethodPost, "/v1/tools/executions", payload, requestID, &result); err != nil {
+		return ToolExecutionResponse{}, err
+	}
+	return result, nil
+}
+
+// ExecuteWorkflow runs a bounded workflow via POST /v1/workflows/executions.
+func (client *Client) ExecuteWorkflow(ctx context.Context, payload WorkflowRequest, requestID string) (WorkflowResult, error) {
+	var result WorkflowResult
+	if err := client.do(ctx, http.MethodPost, "/v1/workflows/executions", payload, requestID, &result); err != nil {
+		return WorkflowResult{}, err
 	}
 	return result, nil
 }
